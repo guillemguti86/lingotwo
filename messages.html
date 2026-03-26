@@ -1,0 +1,483 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>LingoPair — Messages</title>
+  <link rel="icon" href="data:image/svg+xml,<svg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 100 100'><text y='.9em' font-size='90'>🗣️</text></svg>">
+  <link href="https://fonts.googleapis.com/css2?family=DM+Sans:wght@300;400;500;600&family=DM+Serif+Display&display=swap" rel="stylesheet">
+  <link rel="stylesheet" href="shared.css">
+  <style>
+    /* ── Messages-specific styles ── */
+    .messages-layout { display: grid; grid-template-columns: 300px 1fr; height: calc(100vh - 60px); overflow: hidden; }
+
+    /* Conversation list */
+    .conv-list { border-right: 1px solid var(--border); overflow-y: auto; background: var(--white); display: flex; flex-direction: column; }
+    .conv-list-header { padding: 16px 20px; border-bottom: 1px solid var(--border); flex-shrink: 0; }
+    .conv-list-title { font-family: 'DM Serif Display', serif; font-size: 1rem; }
+    .conv-item { display: flex; align-items: center; gap: 12px; padding: 14px 16px; cursor: pointer; border-bottom: 1px solid var(--border); transition: background .15s; }
+    .conv-item:hover { background: var(--bg); }
+    .conv-item.active { background: var(--accent-l); }
+    .conv-avatar { width: 44px; height: 44px; border-radius: 50%; background: var(--bg); display: flex; align-items: center; justify-content: center; font-size: 1.2rem; flex-shrink: 0; overflow: hidden; border: 1.5px solid var(--border); }
+    .conv-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+    .conv-info { flex: 1; min-width: 0; }
+    .conv-name { font-size: .875rem; font-weight: 500; margin-bottom: 2px; }
+    .conv-preview { font-size: .78rem; color: var(--muted); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
+    .conv-preview.is-hi { color: var(--accent); font-weight: 500; }
+    .conv-time { font-size: .7rem; color: var(--muted); flex-shrink: 0; }
+    .conv-unread { width: 8px; height: 8px; background: var(--accent); border-radius: 50%; flex-shrink: 0; }
+
+    /* Chat area */
+    .chat-area { display: flex; flex-direction: column; background: var(--bg); height: 100%; overflow: hidden; }
+    .chat-header { padding: 16px 24px; background: var(--white); border-bottom: 1px solid var(--border); display: flex; align-items: center; gap: 14px; flex-shrink: 0; }
+    .chat-header-avatar { width: 42px; height: 42px; border-radius: 50%; background: var(--accent-l); display: flex; align-items: center; justify-content: center; font-size: 1.2rem; flex-shrink: 0; overflow: hidden; border: 1.5px solid var(--border); }
+    .chat-header-avatar img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+    .chat-header-name { font-size: .95rem; font-weight: 600; }
+    .chat-header-meta { font-size: .75rem; color: var(--muted); }
+
+    .chat-messages { flex: 1; overflow-y: auto; padding: 24px; display: flex; flex-direction: column; gap: 12px; }
+
+    .msg-row { display: flex; gap: 10px; align-items: flex-end; }
+    .msg-row.mine { flex-direction: row-reverse; }
+    .msg-av { width: 30px; height: 30px; border-radius: 50%; background: var(--accent-l); display: flex; align-items: center; justify-content: center; font-size: .85rem; flex-shrink: 0; overflow: hidden; }
+    .msg-av img { width: 100%; height: 100%; object-fit: cover; border-radius: 50%; }
+
+    /* ── FIX: white-space: pre-wrap para que los mensajes largos hagan wrap ── */
+    .msg-bubble {
+      max-width: 75%;
+      padding: 10px 14px;
+      border-radius: 16px;
+      font-size: .875rem;
+      line-height: 1.55;
+      white-space: pre-wrap;   /* CORREGIDO: era nowrap, causaba desbordamiento */
+      word-break: break-word;  /* Corta palabras muy largas */
+    }
+    .msg-bubble.theirs { background: var(--white); border: 1px solid var(--border); border-bottom-left-radius: 4px; }
+    .msg-bubble.mine { background: var(--accent); color: var(--white); border-bottom-right-radius: 4px; }
+    .msg-bubble.hi-bubble { background: var(--accent-l); border: 1.5px solid var(--accent); color: var(--accent); font-weight: 500; border-radius: 16px; }
+
+    .msg-time { font-size: .68rem; color: var(--muted); margin-top: 3px; }
+    .msg-time.right { text-align: right; }
+    .date-sep { text-align: center; font-size: .72rem; color: var(--muted); display: flex; align-items: center; gap: 10px; margin: 4px 0; }
+    .date-sep::before, .date-sep::after { content: ''; flex: 1; height: 1px; background: var(--border); }
+
+    /* Premium lock */
+    .premium-lock { background: var(--white); border: 1.5px solid var(--border); border-radius: var(--radius-lg); padding: 24px; text-align: center; margin: 16px 24px; flex-shrink: 0; }
+    .premium-lock h3 { font-family: 'DM Serif Display', serif; font-size: 1.1rem; margin-bottom: 8px; }
+    .premium-lock p { font-size: .85rem; color: var(--muted); margin-bottom: 16px; line-height: 1.6; }
+    .btn-upgrade { background: var(--gold); color: var(--white); border: none; padding: 11px 24px; border-radius: 50px; font-size: .875rem; font-weight: 600; cursor: pointer; font-family: inherit; }
+    .btn-upgrade:hover { opacity: .9; }
+
+    /* Chat input */
+    .chat-input-area { padding: 16px 24px; background: var(--white); border-top: 1px solid var(--border); flex-shrink: 0; }
+    .chat-input-wrap { display: flex; gap: 10px; align-items: flex-end; }
+    .chat-input {
+      flex: 1;
+      min-height: 44px;
+      max-height: 120px;   /* Permite expandirse un poco */
+      padding: 11px 16px;
+      border: 1.5px solid var(--border);
+      border-radius: var(--radius-lg);
+      font-family: inherit;
+      font-size: .9rem;
+      outline: none;
+      background: var(--bg);
+      color: var(--ink);
+      transition: border-color .2s;
+      resize: none;
+      overflow-y: auto;
+      white-space: pre-wrap;
+      word-break: break-word;
+      line-height: 1.5;
+    }
+    .chat-input:focus { border-color: var(--accent); }
+    .chat-input:disabled { opacity: .5; cursor: not-allowed; }
+    .send-btn { width: 42px; height: 42px; border-radius: 50%; background: var(--accent); border: none; color: var(--white); font-size: 1rem; cursor: pointer; display: flex; align-items: center; justify-content: center; flex-shrink: 0; transition: background .15s; }
+    .send-btn:hover { background: var(--accent-h); }
+    .send-btn:disabled { opacity: .4; cursor: not-allowed; }
+
+    /* Empty state */
+    .no-chat { flex: 1; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 12px; color: var(--muted); }
+    .no-chat-icon { font-size: 3rem; }
+    .no-chat-title { font-family: 'DM Serif Display', serif; font-size: 1.2rem; color: var(--ink); }
+    .no-chat-sub { font-size: .875rem; text-align: center; max-width: 240px; }
+
+    @media (max-width: 900px) {
+      .messages-layout { grid-template-columns: 1fr; }
+      .conv-list { display: none; }
+      .conv-list.show-mobile { display: flex; position: fixed; inset: 60px 0 0 0; z-index: 80; overflow-y: auto; }
+    }
+  </style>
+</head>
+<body>
+<div class="app">
+
+  <!-- ── Sidebar ── -->
+  <aside class="sidebar">
+    <span class="sidebar-logo">LingoPair<sup>Beta</sup></span>
+    <nav class="sidebar-nav">
+      <div class="nav-section">Main</div>
+      <a class="nav-item" href="dashboard.html"><span class="nav-icon">🏠</span> <span data-i18n="dashboard">Dashboard</span></a>
+      <a class="nav-item" href="search.html"><span class="nav-icon">🔍</span> <span data-i18n="find">Find Partners</span></a>
+      <a class="nav-item active" href="messages.html"><span class="nav-icon">💬</span> <span data-i18n="messages">Messages</span> <span class="nav-badge" id="msg-badge">0</span></a>
+      <div class="nav-section">Account</div>
+      <a class="nav-item" href="profile.html"><span class="nav-icon">👤</span> <span data-i18n="profile">My Profile</span></a>
+      <a class="nav-item" href="#"><span class="nav-icon">⚙️</span> <span data-i18n="settings">Settings</span></a>
+      <a class="nav-item" href="#" onclick="logout()"><span class="nav-icon">🚪</span> <span data-i18n="logout">Log out</span></a>
+      <a class="nav-item" href="index.html#pricing"><span class="nav-icon">💎</span> <span data-i18n="upgrade">Upgrade</span></a>
+    </nav>
+    <div class="sidebar-bottom">
+      <a href="profile.html" class="sidebar-user">
+        <div class="user-avatar" id="sidebar-avatar">🧑</div>
+        <div>
+          <div class="user-name" id="sidebar-name"></div>
+          <div class="user-plan" id="sidebar-plan"></div>
+        </div>
+        <span style="margin-left:auto;font-size:.8rem;color:var(--muted);">›</span>
+      </a>
+    </div>
+  </aside>
+
+  <div class="sidebar-overlay"></div>
+
+  <main class="main">
+    <!-- ── Topbar ── -->
+    <div class="topbar">
+      <button class="hamburger" aria-label="Menu">☰</button>
+      <span class="topbar-title" data-i18n="msg_title">Messages</span>
+      <div class="topbar-right">
+        <div class="lang-selector">
+          <button class="lang-btn" id="lang-btn" onclick="toggleLangDropdown()">🌐</button>
+          <div class="lang-dropdown" id="lang-dropdown">
+            <div class="lang-opt" onclick="setLang('en')">🇺🇸 English</div>
+            <div class="lang-opt" onclick="setLang('es')">🇪🇸 Español</div>
+            <div class="lang-opt" onclick="setLang('ca')">🏴 Català</div>
+            <div class="lang-opt" onclick="setLang('fr')">🇫🇷 Français</div>
+            <div class="lang-opt" onclick="setLang('de')">🇩🇪 Deutsch</div>
+            <div class="lang-opt" onclick="setLang('it')">🇮🇹 Italiano</div>
+            <div class="lang-opt" onclick="setLang('pt')">🇧🇷 Português</div>
+            <div class="lang-opt" onclick="setLang('ru')">🇷🇺 Русский</div>
+            <div class="lang-opt" onclick="setLang('zh')">🇨🇳 中文</div>
+            <div class="lang-opt" onclick="setLang('ja')">🇯🇵 日本語</div>
+            <div class="lang-opt" onclick="setLang('ar')">🇸🇦 العربية</div>
+            <div class="lang-opt" onclick="setLang('id')">🇮🇩 Indonesia</div>
+          </div>
+        </div>
+        <button class="icon-btn">🔔</button>
+        <a href="profile.html" style="text-decoration:none;">
+          <div class="topbar-avatar" id="topbar-avatar">🧑</div>
+        </a>
+      </div>
+    </div>
+
+    <div class="messages-layout">
+      <!-- Conversation list -->
+      <div class="conv-list" id="conv-list">
+        <div class="conv-list-header">
+          <div class="conv-list-title" data-i18n="msg_conversations">Conversations</div>
+        </div>
+        <div id="conv-list-body">
+          <div style="padding:24px;text-align:center;color:var(--muted);font-size:.85rem;" data-i18n="nav_messages">Loading...</div>
+        </div>
+      </div>
+
+      <!-- Chat area -->
+      <div class="chat-area" id="chat-area">
+        <div class="no-chat">
+          <div class="no-chat-icon">💬</div>
+          <div class="no-chat-title" data-i18n="msg_select">Select a conversation</div>
+          <div class="no-chat-sub" data-i18n="msg_select_sub">Or find new language partners</div>
+          <a href="search.html" style="color:var(--accent);font-weight:500;margin-top:8px;" data-i18n="msg_find_cta">Find partners →</a>
+        </div>
+      </div>
+    </div>
+  </main>
+</div>
+
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
+<script src="shared.js"></script>
+<script>
+let currentUser   = null;
+let currentPlan   = 'free';
+let currentConvId = null;
+let myAvatar      = '🧑';
+let myPhotoUrl    = null;
+let redirected    = false;
+let realtimeSub   = null;
+
+// ── Utils ─────────────────────────────────────────────────────────────────
+function esc(s) { return LP.escapeHtml(s); }
+
+function escJs(str = '') {
+  return String(str).replace(/\\/g,'\\\\').replace(/'/g,"\\'").replace(/\n/g,'\\n').replace(/\r/g,'\\r');
+}
+
+// ── Load conversations ─────────────────────────────────────────────────────
+async function loadConversations() {
+  const { data: convs, error } = await window.supabaseClient
+    .from('conversations').select('*')
+    .or(`user_a.eq.${currentUser.id},user_b.eq.${currentUser.id}`)
+    .order('created_at', { ascending: false });
+
+  if (error) {
+    document.getElementById('conv-list-body').innerHTML =
+      '<div style="padding:24px;text-align:center;color:var(--muted);font-size:.85rem;">Error loading conversations.</div>';
+    return;
+  }
+  if (!convs?.length) {
+    document.getElementById('conv-list-body').innerHTML =
+      '<div style="padding:32px 16px;text-align:center;color:var(--muted);font-size:.85rem;">No conversations yet.<br><a href="search.html" style="color:var(--accent);font-weight:500;">Find partners →</a></div>';
+    return;
+  }
+
+  const otherIds = convs.map(c => c.user_a === currentUser.id ? c.user_b : c.user_a);
+  const { data: otherUsers } = await window.supabaseClient
+    .from('users').select('id, first_name, last_name, username, photo_url, avatar_emoji, plan').in('id', otherIds);
+  const usersMap = {};
+  (otherUsers || []).forEach(u => usersMap[u.id] = u);
+
+  // Cargar último mensaje de cada conversación en una sola query agrupada
+  const convIds = convs.map(c => c.id);
+  const { data: allLastMsgs } = await window.supabaseClient
+    .from('messages')
+    .select('conversation_id, content, is_hi, created_at, sender_id')
+    .in('conversation_id', convIds)
+    .order('created_at', { ascending: false });
+
+  // Agrupar por conversación (tomar el primero de cada una)
+  const lastMsgMap = {};
+  for (const m of (allLastMsgs || [])) {
+    if (!lastMsgMap[m.conversation_id]) lastMsgMap[m.conversation_id] = m;
+  }
+
+  const html = convs.map(c => {
+    const otherId = c.user_a === currentUser.id ? c.user_b : c.user_a;
+    const other = usersMap[otherId] || {};
+    const otherName = [other.first_name, other.last_name].filter(Boolean).join(' ') || other.username || 'User';
+    const avatarHtml = other.photo_url
+      ? '<img src="' + esc(other.photo_url) + '" alt="' + esc(otherName) + '">'
+      : esc(other.avatar_emoji || '🧑');
+    const lastMsg = lastMsgMap[c.id];
+    const preview = lastMsg ? (lastMsg.is_hi ? '👋 Hi!' : lastMsg.content) : 'No messages yet';
+    const isHiClass = lastMsg?.is_hi ? 'is-hi' : '';
+    const time = lastMsg ? LP.timeAgo(lastMsg.created_at) : '';
+    const activeClass = currentConvId === c.id ? 'active' : '';
+
+    return '<div class="conv-item ' + activeClass + '" data-conv="' + esc(c.id) + '"' +
+      ' onclick="openConv(event,\'' + escJs(c.id) + '\',\'' + escJs(otherId) + '\',\'' + escJs(otherName) + '\',\'' + escJs(other.photo_url||'') + '\',\'' + escJs(other.avatar_emoji||'🧑') + '\',\'' + escJs(other.plan||'free') + '\')">' +
+      '<div class="conv-avatar">' + avatarHtml + '</div>' +
+      '<div class="conv-info">' +
+        '<div class="conv-name">' + esc(otherName) + '</div>' +
+        '<div class="conv-preview ' + isHiClass + '">' + esc(preview) + '</div>' +
+      '</div>' +
+      '<div class="conv-time">' + esc(time) + '</div>' +
+      '</div>';
+  }).join('');
+
+  document.getElementById('conv-list-body').innerHTML = html;
+}
+
+// ── Open conversation ──────────────────────────────────────────────────────
+async function openConv(event, convId, otherId, otherName, otherPhotoUrl, otherAvatar, otherPlan) {
+  currentConvId = convId;
+
+  document.querySelectorAll('.conv-item').forEach(el => el.classList.remove('active'));
+  const target = event?.currentTarget || document.querySelector('.conv-item[data-conv="' + CSS.escape(convId) + '"]');
+  if (target) target.classList.add('active');
+
+  const otherAvatarHtml = otherPhotoUrl
+    ? '<img src="' + esc(otherPhotoUrl) + '" alt="' + esc(otherName) + '">'
+    : esc(otherAvatar || '🧑');
+  const myAvatarHtml = myPhotoUrl
+    ? '<img src="' + esc(myPhotoUrl) + '" alt="me">'
+    : esc(myAvatar);
+
+  const { data: msgs } = await window.supabaseClient
+    .from('messages').select('*')
+    .eq('conversation_id', convId)
+    .order('created_at', { ascending: true });
+
+  const isPremium  = currentPlan !== 'free';
+  const lastMsg    = msgs?.[msgs.length - 1];
+  const isLocked   = !isPremium && lastMsg?.is_hi && lastMsg?.sender_id !== currentUser.id;
+
+  const messagesHtml = (msgs || []).map(m => {
+    const isMine   = m.sender_id === currentUser.id;
+    const avatarHtml = isMine ? myAvatarHtml : otherAvatarHtml;
+
+    if (m.is_hi) {
+      return '<div class="msg-row' + (isMine?' mine':'') + '">' +
+        (!isMine ? '<div class="msg-av">' + avatarHtml + '</div>' : '') +
+        '<div><div class="msg-bubble hi-bubble">👋 Hi!</div>' +
+        '<div class="msg-time' + (isMine?' right':'') + '">' + esc(LP.timeAgo(m.created_at)) + '</div></div>' +
+        (isMine ? '<div class="msg-av">' + avatarHtml + '</div>' : '') +
+        '</div>';
+    }
+    return '<div class="msg-row' + (isMine?' mine':'') + '">' +
+      (!isMine ? '<div class="msg-av">' + avatarHtml + '</div>' : '') +
+      '<div><div class="msg-bubble ' + (isMine?'mine':'theirs') + '">' + esc(m.content || '') + '</div>' +
+      '<div class="msg-time' + (isMine?' right':'') + '">' + esc(LP.timeAgo(m.created_at)) + '</div></div>' +
+      (isMine ? '<div class="msg-av">' + avatarHtml + '</div>' : '') +
+      '</div>';
+  }).join('');
+
+  const lockHtml = isLocked ? `
+    <div class="premium-lock">
+      <div style="font-size:2rem;margin-bottom:8px;">🔒</div>
+      <h3>${esc(otherName)} sent you a Hi!</h3>
+      <p>Upgrade to Premium to reply and start a full conversation.</p>
+      <button class="btn-upgrade" onclick="window.location='index.html#pricing'">Upgrade to Premium — €9/mo →</button>
+    </div>` : '';
+
+  const inputHtml = !isLocked ? `
+    <div class="chat-input-area">
+      <div class="chat-input-wrap">
+        <textarea
+          class="chat-input" id="msg-input"
+          placeholder="${currentPlan === 'free' ? 'Type &quot;Hi!&quot; to connect...' : 'Write a message...'}"
+          onkeydown="if(event.key==='Enter'&&!event.shiftKey){event.preventDefault();sendMessage();}"
+        ></textarea>
+        <button class="send-btn" onclick="sendMessage()">➤</button>
+      </div>
+      ${currentPlan === 'free' ? `
+      <div style="font-size:.72rem;color:var(--muted);margin-top:6px;text-align:center;">
+        Free users: send <strong>Hi!</strong> to connect · <a href="index.html#pricing" style="color:var(--accent);font-weight:500;">Upgrade for full messages →</a>
+        &nbsp;👋 Left today: <span id="hello-counter">?</span>
+      </div>` : ''}
+    </div>` : '';
+
+  document.getElementById('chat-area').innerHTML = `
+    <div class="chat-header">
+      <div class="chat-header-avatar">${otherAvatarHtml}</div>
+      <div>
+        <div class="chat-header-name">${esc(otherName)}</div>
+        <div class="chat-header-meta">${otherPlan !== 'free' ? '⭐ Premium' : 'Free plan'}</div>
+      </div>
+    </div>
+    <div class="chat-messages" id="chat-messages">${messagesHtml}</div>
+    ${lockHtml}
+    ${inputHtml}
+  `;
+
+  // Cargar contador de Hi's para free
+  if (currentPlan === 'free') {
+    const { data: user } = await window.supabaseClient
+      .from('users').select('daily_hellos').eq('id', currentUser.id).single();
+    const counter = document.getElementById('hello-counter');
+    if (counter) counter.textContent = user?.daily_hellos ?? 5;
+  }
+
+  // Scroll al final
+  const chatMessages = document.getElementById('chat-messages');
+  if (chatMessages) chatMessages.scrollTop = chatMessages.scrollHeight;
+
+  // Subscripción en tiempo real
+  if (realtimeSub) { realtimeSub.unsubscribe(); }
+  realtimeSub = window.supabaseClient
+    .channel('messages-' + convId)
+    .on('postgres_changes', {
+      event: 'INSERT', schema: 'public', table: 'messages',
+      filter: 'conversation_id=eq.' + convId
+    }, () => {
+      openConvById(convId);
+    })
+    .subscribe();
+}
+
+async function openConvById(convId) {
+  const { data: conv } = await window.supabaseClient.from('conversations').select('*').eq('id', convId).single();
+  if (!conv) return;
+  const otherId = conv.user_a === currentUser.id ? conv.user_b : conv.user_a;
+  const { data: other } = await window.supabaseClient
+    .from('users').select('id, first_name, last_name, username, photo_url, avatar_emoji, plan').eq('id', otherId).single();
+  await openConv(null, conv.id, otherId,
+    [other?.first_name, other?.last_name].filter(Boolean).join(' ') || other?.username || 'User',
+    other?.photo_url || '', other?.avatar_emoji || '🧑', other?.plan || 'free');
+}
+
+// ── Send message ───────────────────────────────────────────────────────────
+async function sendMessage() {
+  const input = document.getElementById('msg-input');
+  if (!input || !currentConvId) return;
+  const text = input.value.trim();
+  if (!text) return;
+
+  const sendBtn = document.querySelector('.send-btn');
+  if (sendBtn) sendBtn.disabled = true;
+  input.disabled = true;
+
+  if (currentPlan === 'free') {
+    // Solo puede enviar "Hi!"
+    const { data: user } = await window.supabaseClient
+      .from('users').select('daily_hellos').eq('id', currentUser.id).single();
+
+    if ((user?.daily_hellos ?? 0) <= 0) {
+      alert(LP.t('msg_hi_limit'));
+      input.disabled = false; if(sendBtn) sendBtn.disabled = false;
+      return;
+    }
+
+    // Verificar que sea exactamente "Hi!"
+    const isHiText = text.replace(/[👋\s]/g,'').toLowerCase() === 'hi!' || text.toLowerCase() === 'hi';
+    if (!isHiText) {
+      alert(LP.t('msg_free_only_hi'));
+      input.disabled = false; if(sendBtn) sendBtn.disabled = false;
+      return;
+    }
+
+    // Decrementar contador
+    await window.supabaseClient.from('users')
+      .update({ daily_hellos: (user.daily_hellos ?? 5) - 1 })
+      .eq('id', currentUser.id);
+
+    await window.supabaseClient.from('messages').insert({
+      conversation_id: currentConvId, sender_id: currentUser.id,
+      content: '👋 Hi!', is_hi: true
+    });
+  } else {
+    // Premium: mensaje normal
+    const { error } = await window.supabaseClient.from('messages').insert({
+      conversation_id: currentConvId, sender_id: currentUser.id,
+      content: text, is_hi: false
+    });
+    if (error) { alert('Error: ' + error.message); input.disabled = false; if(sendBtn) sendBtn.disabled = false; return; }
+  }
+
+  input.value = '';
+  input.disabled = false;
+  if(sendBtn) sendBtn.disabled = false;
+  input.focus();
+
+  await openConvById(currentConvId);
+  await loadConversations();
+  LP.updateUnreadBadge(currentUser.id);
+}
+
+// ── Auth ───────────────────────────────────────────────────────────────────
+window.supabaseClient.auth.onAuthStateChange(async (event, session) => {
+  if (redirected) return;
+  if (event === 'INITIAL_SESSION') {
+    if (!session) { redirected = true; window.location.href = 'register.html'; return; }
+    currentUser = session.user;
+
+    const { data: me } = await window.supabaseClient
+      .from('users').select('first_name,last_name,plan,photo_url,avatar_emoji').eq('id', currentUser.id).single();
+
+    currentPlan  = me?.plan || 'free';
+    myAvatar     = me?.avatar_emoji || '🧑';
+    myPhotoUrl   = me?.photo_url || null;
+
+    LP.renderSidebarUser(me, session.user.email);
+    LP.updateUnreadBadge(currentUser.id);
+    await loadConversations();
+
+    // Abrir conversación desde URL si viene con ?conv=xxx
+    const params = new URLSearchParams(window.location.search);
+    const convParam = params.get('conv');
+    if (convParam) openConvById(convParam);
+  }
+  if (event === 'SIGNED_OUT') { redirected = true; window.location.href = 'register.html'; }
+});
+</script>
+</body>
+</html>
